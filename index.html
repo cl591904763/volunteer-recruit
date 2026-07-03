@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>志愿同行 · 志愿者招募</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            primary: { 50: '#eef2ff', 100: '#dbeafe', 200: '#bfdbfe', 300: '#93c5fd', 400: '#60a5fa', 500: '#4f46e5', 600: '#4338ca', 700: '#3730a3', 800: '#312e81', 900: '#1e1b4b' },
+          },
+          animation: { 'fade-in': 'fadeIn 0.3s ease-out', 'slide-up': 'slideUp 0.3s ease-out', 'slide-down': 'slideDown 0.3s ease-out' },
+          keyframes: {
+            fadeIn: { '0%': { opacity: '0' }, '100%': { opacity: '1' } },
+            slideUp: { '0%': { opacity: '0', transform: 'translateY(20px)' }, '100%': { opacity: '1', transform: 'translateY(0)' } },
+            slideDown: { '0%': { opacity: '0', transform: 'translateY(-10px)' }, '100%': { opacity: '1', transform: 'translateY(0)' } },
+          },
+        }
+      }
+    }
+  </script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif; line-height: 1.6; -webkit-font-smoothing: antialiased; }
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #818cf8; border-radius: 3px; }
+
+    /* Glass nav */
+    .glass-nav { background: rgba(255,255,255,.82); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-bottom: 1px solid rgba(0,0,0,.06); }
+
+    /* Hero gradient */
+    .hero-gradient { background: linear-gradient(135deg, #eef2ff 0%, #fdf2f8 100%); }
+
+    /* Position card hover */
+    .pos-card { background: #fff; border-radius: 16px; padding: 24px; box-shadow: 0 1px 3px rgba(0,0,0,.08); border: 1px solid rgba(0,0,0,.04); transition: all .3s; }
+    .pos-card:hover { box-shadow: 0 4px 20px rgba(0,0,0,.12); transform: translateY(-2px); }
+
+    /* Shimmer for skeleton */
+    @keyframes shimmer { 100% { transform: translateX(100%); } }
+    .shimmer { position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, rgba(255,255,255,.4), transparent); animation: shimmer 2s infinite; }
+
+    /* Fade up scroll */
+    .fade-up { opacity: 0; transform: translateY(24px); transition: all .6s cubic-bezier(.4,0,.2,1); }
+    .fade-up.visible { opacity: 1; transform: translateY(0); }
+
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+  </style>
+  <!-- AiPexBase SDK -->
+  <script src="https://cdn.jsdelivr.net/npm/aipexbase-js/dist/aipexbase.umd.min.js"></script>
+</head>
+<body class="bg-[#f8fafc] text-[#1e293b] min-h-screen">
+
+  <!-- ===== Admin Panel (hidden by default) ===== -->
+  <div id="adminPanel" class="hidden fixed inset-0 z-[200] bg-white overflow-y-auto">
+    <div class="sticky top-0 z-10 bg-white border-b border-gray-200 px-4 py-3 flex items-center justify-between">
+      <h2 class="text-lg font-bold text-gray-800">📊 报名管理后台</h2>
+      <button onclick="closeAdmin()" class="px-4 py-2 rounded-lg bg-gray-100 text-gray-600 hover:bg-gray-200 transition text-sm font-medium">关闭</button>
+    </div>
+    <div class="max-w-4xl mx-auto p-4" id="adminContent">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <span class="text-sm text-gray-500">共</span>
+          <span id="adminCount" class="text-xl font-bold text-indigo-600 mx-1">0</span>
+          <span class="text-sm text-gray-500">条报名记录</span>
+        </div>
+        <button onclick="exportCSV()" class="px-4 py-2 rounded-lg bg-green-600 text-white text-sm font-medium hover:bg-green-700 transition">导出 CSV</button>
+      </div>
+      <div id="adminLoading" class="text-center py-12 text-gray-400">加载中...</div>
+      <div id="adminTableWrap" class="hidden overflow-x-auto rounded-xl border border-gray-200 shadow-sm">
+        <table class="min-w-full text-sm">
+          <thead>
+            <tr class="bg-gray-50 text-gray-600 uppercase text-xs tracking-wider">
+              <th class="py-3 px-4 text-left">姓名</th>
+              <th class="py-3 px-4 text-left">手机</th>
+              <th class="py-3 px-4 text-left">性别</th>
+              <th class="py-3 px-4 text-left">意向岗位</th>
+              <th class="py-3 px-4 text-left">可服务时间</th>
+              <th class="py-3 px-4 text-left">备注</th>
+              <th class="py-3 px-4 text-left">报名时间</th>
+            </tr>
+          </thead>
+          <tbody id="adminBody" class="divide-y divide-gray-100"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Navigation ===== -->
+  <nav class="glass-nav fixed top-0 left-0 right-0 z-50">
+    <div class="max-w-[720px] mx-auto flex items-center justify-between px-5 py-3">
+      <div class="flex items-center gap-2.5 text-lg font-bold text-indigo-600">
+        <svg viewBox="0 0 28 28" fill="none" class="w-7 h-7"><circle cx="14" cy="14" r="12" fill="#4f46e5" opacity=".15"/><path d="M10 14l3 3 5-6" stroke="#4f46e5" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        志愿同行
+      </div>
+      <div class="flex gap-1 items-center">
+        <a href="#positions" class="text-sm font-medium text-gray-500 hover:text-indigo-600 px-3 py-1.5 rounded-full hover:bg-indigo-50 transition">岗位</a>
+        <a href="#apply" class="text-sm font-medium text-gray-500 hover:text-indigo-600 px-3 py-1.5 rounded-full hover:bg-indigo-50 transition">报名</a>
+        <button onclick="openAdmin()" class="text-sm font-medium text-gray-500 hover:text-indigo-600 px-3 py-1.5 rounded-full hover:bg-indigo-50 transition">管理</button>
+      </div>
+    </div>
+  </nav>
+
+  <!-- ===== Hero ===== -->
+  <section class="hero-gradient pt-24 pb-14 px-5 text-center relative overflow-hidden">
+    <div class="absolute top-[-40%] left-[-20%] w-[140%] h-[140%] bg-[radial-gradient(circle_at_30%_50%,rgba(79,70,229,.08)_0%,transparent_60%)] pointer-events-none"></div>
+    <div class="inline-flex items-center gap-1.5 bg-indigo-100 text-indigo-700 text-xs font-semibold px-4 py-1.5 rounded-full mb-5">❤️ 爱心招募中</div>
+    <h1 class="text-3xl sm:text-4xl font-extrabold leading-tight">
+      <span class="bg-gradient-to-r from-indigo-800 to-indigo-400 bg-clip-text text-transparent">用一份热</span>
+      <br>
+      <span class="bg-gradient-to-r from-amber-500 to-red-500 bg-clip-text text-transparent">发一束光</span>
+    </h1>
+    <p class="mt-4 max-w-[480px] mx-auto text-gray-500 text-sm sm:text-base">加入我们的志愿者团队，用行动温暖需要帮助的人。每一次付出，都是城市中最美的风景。</p>
+    <div class="mt-7 flex gap-3 justify-center flex-wrap">
+      <a href="#positions" class="inline-flex items-center gap-1.5 bg-indigo-600 text-white text-sm font-semibold px-7 py-3 rounded-full shadow-lg shadow-indigo-600/30 hover:bg-indigo-700 transition">查看岗位</a>
+      <a href="#apply" class="inline-flex items-center gap-1.5 bg-white text-indigo-600 text-sm font-semibold px-7 py-3 rounded-full border-2 border-indigo-600 hover:bg-indigo-600 hover:text-white transition">立即报名</a>
+    </div>
+  </section>
+
+  <!-- ===== Stats Strip ===== -->
+  <div class="flex justify-center gap-2 -mt-7 px-5 max-w-[640px] mx-auto relative z-10">
+    <div class="flex-1 max-w-[200px] bg-white rounded-xl py-4 px-3 text-center shadow-md">
+      <div class="text-2xl font-extrabold text-indigo-600"><span id="statVolunteers">286</span><span class="text-base">+</span></div>
+      <div class="text-xs text-gray-400 mt-0.5">在册志愿者</div>
+    </div>
+    <div class="flex-1 max-w-[200px] bg-white rounded-xl py-4 px-3 text-center shadow-md">
+      <div class="text-2xl font-extrabold text-indigo-600">47<span class="text-base">+</span></div>
+      <div class="text-xs text-gray-400 mt-0.5">服务项目</div>
+    </div>
+    <div class="flex-1 max-w-[200px] bg-white rounded-xl py-4 px-3 text-center shadow-md">
+      <div class="text-2xl font-extrabold text-indigo-600">1,280<span class="text-base">+</span></div>
+      <div class="text-xs text-gray-400 mt-0.5">服务时长/h</div>
+    </div>
+  </div>
+
+  <!-- ===== Positions ===== -->
+  <section class="max-w-[720px] mx-auto px-5 py-12" id="positions">
+    <div class="text-center mb-8 fade-up">
+      <span class="inline-block text-xs font-semibold tracking-wider text-indigo-600 bg-indigo-50 px-3.5 py-1 rounded-full mb-2.5">RECRUITING</span>
+      <h2 class="text-2xl font-bold text-gray-900">招募岗位</h2>
+      <p class="text-sm text-gray-400 mt-1.5">总有一个角色适合你 — 你的时间很宝贵，我们用得更有意义</p>
+    </div>
+    <div class="flex flex-col gap-4" id="positionGrid">
+      <!-- cards injected by JS -->
+    </div>
+  </section>
+
+  <!-- ===== Apply Form ===== -->
+  <section class="hero-gradient" id="apply">
+    <div class="max-w-[720px] mx-auto px-5 py-12">
+      <div class="text-center mb-8 fade-up">
+        <span class="inline-block text-xs font-semibold tracking-wider text-indigo-600 bg-indigo-50 px-3.5 py-1 rounded-full mb-2.5">SIGN UP</span>
+        <h2 class="text-2xl font-bold text-gray-900">报名参与</h2>
+        <p class="text-sm text-gray-400 mt-1.5">填写以下信息，我们会在 48 小时内与你联系</p>
+      </div>
+      <div class="bg-white rounded-2xl p-6 sm:p-8 shadow-lg fade-up">
+        <form id="applyForm" novalidate>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div class="form-group">
+              <label class="block text-sm font-semibold text-gray-800 mb-1.5">姓名 <span class="text-red-500">*</span></label>
+              <input type="text" id="name" placeholder="请输入真实姓名" required class="w-full text-sm border border-gray-200 rounded-lg px-4 py-2.5 focus:outline-none focus:border-indigo-500 focus:ring-3 focus:ring-indigo-100 transition" />
+            </div>
+            <div class="form-group">
+              <label class="block text-sm font-semibold text-gray-800 mb-1.5">手机号 <span class="text-red-500">*</span></label>
+              <input type="tel" id="phone" placeholder="11 位手机号码" required class="w-full text-sm border border-gray-200 rounded-lg px-4 py-2.5 focus:outline-none focus:border-indigo-500 focus:ring-3 focus:ring-indigo-100 transition" />
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4">
+            <div class="form-group">
+              <label class="block text-sm font-semibold text-gray-800 mb-1.5">性别</label>
+              <select id="gender" class="w-full text-sm border border-gray-200 rounded-lg px-4 py-2.5 bg-white focus:outline-none focus:border-indigo-500 focus:ring-3 focus:ring-indigo-100 transition appearance-none">
+                <option value="">请选择</option>
+                <option value="男">男</option>
+                <option value="女">女</option>
+                <option value="保密">保密</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="block text-sm font-semibold text-gray-800 mb-1.5">意向岗位 <span class="text-red-500">*</span></label>
+              <select id="position" required class="w-full text-sm border border-gray-200 rounded-lg px-4 py-2.5 bg-white focus:outline-none focus:border-indigo-500 focus:ring-3 focus:ring-indigo-100 transition appearance-none">
+                <option value="">请选择</option>
+              </select>
+            </div>
+          </div>
+          <div class="mt-4 form-group">
+            <label class="block text-sm font-semibold text-gray-800 mb-1.5">可服务时间 <span class="text-red-500">*</span></label>
+            <select id="availableTime" required class="w-full text-sm border border-gray-200 rounded-lg px-4 py-2.5 bg-white focus:outline-none focus:border-indigo-500 focus:ring-3 focus:ring-indigo-100 transition appearance-none">
+              <option value="">请选择</option>
+              <option value="工作日白天">工作日白天</option>
+              <option value="工作日晚上">工作日晚上</option>
+              <option value="周末全天">周末全天</option>
+              <option value="灵活安排">灵活安排</option>
+            </select>
+          </div>
+          <div class="mt-4 form-group">
+            <label class="block text-sm font-semibold text-gray-800 mb-1.5">自我介绍或备注</label>
+            <textarea id="remark" placeholder="说说你为什么想成为志愿者、有什么特长……" class="w-full text-sm border border-gray-200 rounded-lg px-4 py-2.5 focus:outline-none focus:border-indigo-500 focus:ring-3 focus:ring-indigo-100 transition resize-vertical min-h-[80px]"></textarea>
+          </div>
+          <button type="submit" id="submitBtn" class="w-full mt-6 bg-indigo-600 text-white text-base font-bold py-3.5 rounded-full shadow-lg shadow-indigo-600/30 hover:bg-indigo-700 active:scale-[0.97] transition disabled:opacity-50 disabled:cursor-not-allowed">❤️ 提交报名</button>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== FAQ ===== -->
+  <section class="max-w-[720px] mx-auto px-5 py-12" id="faq">
+    <div class="text-center mb-8 fade-up">
+      <span class="inline-block text-xs font-semibold tracking-wider text-indigo-600 bg-indigo-50 px-3.5 py-1 rounded-full mb-2.5">FAQ</span>
+      <h2 class="text-2xl font-bold text-gray-900">常见问题</h2>
+    </div>
+    <div class="flex flex-col gap-2" id="faqList">
+      <div class="faq-item bg-white rounded-xl border border-gray-100 overflow-hidden">
+        <button class="faq-q w-full text-left text-sm font-semibold text-gray-800 px-5 py-4 flex justify-between items-center bg-transparent border-none cursor-pointer hover:bg-gray-50 transition">需要什么条件才能报名？<span class="faq-arrow text-gray-300 text-xs transition-transform">▾</span></button>
+        <div class="faq-a max-h-0 overflow-hidden transition-all duration-300 px-5 text-sm text-gray-500 leading-relaxed">年满 18 周岁，身体健康，有爱心和责任心即可。部分专业岗位（如医疗、教学）需相关背景。</div>
+      </div>
+      <div class="faq-item bg-white rounded-xl border border-gray-100 overflow-hidden">
+        <button class="faq-q w-full text-left text-sm font-semibold text-gray-800 px-5 py-4 flex justify-between items-center bg-transparent border-none cursor-pointer hover:bg-gray-50 transition">志愿活动有培训吗？<span class="faq-arrow text-gray-300 text-xs transition-transform">▾</span></button>
+        <div class="faq-a max-h-0 overflow-hidden transition-all duration-300 px-5 text-sm text-gray-500 leading-relaxed">有的！每个项目开始前都有岗前培训，时长 1-3 小时，帮助你快速上手。</div>
+      </div>
+      <div class="faq-item bg-white rounded-xl border border-gray-100 overflow-hidden">
+        <button class="faq-q w-full text-left text-sm font-semibold text-gray-800 px-5 py-4 flex justify-between items-center bg-transparent border-none cursor-pointer hover:bg-gray-50 transition">可以只参加一次活动吗？<span class="faq-arrow text-gray-300 text-xs transition-transform">▾</span></button>
+        <div class="faq-a max-h-0 overflow-hidden transition-all duration-300 px-5 text-sm text-gray-500 leading-relaxed">完全没问题。我们的项目既有长期固定岗位，也有单次活动，按你的时间灵活选择即可。</div>
+      </div>
+      <div class="faq-item bg-white rounded-xl border border-gray-100 overflow-hidden">
+        <button class="faq-q w-full text-left text-sm font-semibold text-gray-800 px-5 py-4 flex justify-between items-center bg-transparent border-none cursor-pointer hover:bg-gray-50 transition">有服务证书或志愿者时长认证吗？<span class="faq-arrow text-gray-300 text-xs transition-transform">▾</span></button>
+        <div class="faq-a max-h-0 overflow-hidden transition-all duration-300 px-5 text-sm text-gray-500 leading-relaxed">有的。服务满一定时长可获得志愿服务证书，时长记录可纳入志愿中国等平台。</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== Footer ===== -->
+  <footer class="bg-[#1e293b] text-center px-5 py-8">
+    <div class="text-lg font-bold text-gray-200 mb-1">❤️ 志愿同行</div>
+    <p class="text-xs text-gray-400">用一份热，发一束光</p>
+    <p class="text-xs text-gray-500 mt-2">如有疑问请联系：<a href="mailto:volunteer@example.com" class="text-indigo-300 hover:text-indigo-200">volunteer@example.com</a></p>
+  </footer>
+
+  <!-- ===== Toast Container ===== -->
+  <div id="toastContainer" class="fixed top-20 left-1/2 -translate-x-1/2 z-[300] space-y-2 w-[90%] max-w-sm pointer-events-none"></div>
+
+  <script>
+    // ===== Positions Data =====
+    const positions = [
+      { title: '社区关怀志愿者', org: '夕阳红服务站', tags: ['入户探访', '物资整理'], time: '周末上午', loc: '市区各街道', desc: '走访社区独居老人和困难家庭，送去关怀物资，陪老人聊天、帮忙做些力所能及的事。', quota: { max: 15 } },
+      { title: '儿童课后辅导', org: '萤火虫助学计划', tags: ['课业辅导', '兴趣培养'], time: '周一至周五 16:00-18:00', loc: '城东社区活动中心', desc: '为外来务工人员子女提供课后作业辅导，开展绘画、手工等兴趣小课堂。', quota: { max: 12 } },
+      { title: '城市环保行动员', org: '绿色家园公益', tags: ['垃圾分类', '环保宣传'], time: '周六上午', loc: '滨江公园 / 各社区', desc: '参与垃圾分类引导、社区环境清洁、环保知识宣传等公益活动。', quota: { max: 20 } },
+      { title: '活动摄影 / 新媒体', org: '志愿同行宣传部', tags: ['摄影', '文案', '短视频'], time: '活动期间灵活安排', loc: '市区内各活动地点', desc: '用镜头记录志愿活动的温暖瞬间，制作活动推文和短视频传播公益力量。', quota: { max: 8 } }
+    ];
+
+    // ===== Initialize AiPexBase Client =====
+    const client = aipexbase.createClient({
+      baseUrl: 'https://baas.kuafuai.net/baas-api',
+      apiKey: 'baas_s8rNbu5x'
+    });
+
+    const TABLE = 'registrations';
+
+    // ===== Toast =====
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      const bgMap = { success: 'bg-green-50 border-green-300 text-green-800', error: 'bg-red-50 border-red-300 text-red-800', warning: 'bg-yellow-50 border-yellow-300 text-yellow-800', info: 'bg-blue-50 border-blue-300 text-blue-800' };
+      toast.className = `pointer-events-auto flex items-center gap-2.5 px-5 py-3 rounded-xl border shadow-lg animate-slide-down ${bgMap[type] || bgMap.success}`;
+      toast.innerHTML = `<span class="font-medium text-sm">${message}</span>`;
+      container.appendChild(toast);
+      setTimeout(() => { toast.style.opacity = '0'; toast.style.transition = 'all 0.3s'; setTimeout(() => toast.remove(), 300); }, 3000);
+    }
+
+    // ===== Render Positions =====
+    function renderPositions() {
+      const grid = document.getElementById('positionGrid');
+      positions.forEach((p, idx) => {
+        const card = document.createElement('div');
+        card.className = 'pos-card fade-up';
+        card.innerHTML = `
+          <div><div class="text-lg font-bold text-gray-900">${p.title}</div><div class="text-xs text-gray-400 mt-0.5">${p.org}</div></div>
+          <div class="flex flex-wrap gap-1.5 mt-3">
+            ${p.tags.map(t => `<span class="text-xs px-2.5 py-1 rounded-md bg-indigo-50 text-indigo-600">${t}</span>`).join('')}
+            <span class="text-xs px-2.5 py-1 rounded-md bg-amber-50 text-amber-700">🕐 ${p.time}</span>
+            <span class="text-xs px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-700">📍 ${p.loc}</span>
+          </div>
+          <p class="text-sm text-gray-500 mt-3 leading-relaxed">${p.desc}</p>
+          <div class="flex items-center justify-between mt-4 pt-3 border-t border-gray-100">
+            <span class="text-xs text-gray-400">已报名 <strong class="text-indigo-600 font-bold" id="quota_${idx}">0</strong> / ${p.quota.max} 人</span>
+            <button class="text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 px-4 py-2 rounded-full transition" onclick="selectPosition('${p.title}')">立即报名</button>
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+    renderPositions();
+
+    function selectPosition(title) {
+      document.getElementById('position').value = title;
+      document.getElementById('apply').scrollIntoView({ behavior: 'smooth' });
+    }
+
+    // ===== Populate Position Select =====
+    const posSelect = document.getElementById('position');
+    positions.forEach(p => { const o = document.createElement('option'); o.value = p.title; o.textContent = p.title; posSelect.appendChild(o); });
+
+    // ===== Scroll Animations =====
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach(e => { if (e.isIntersecting) e.target.classList.add('visible'); });
+    }, { threshold: 0.1 });
+    document.querySelectorAll('.fade-up').forEach(el => observer.observe(el));
+
+    // ===== FAQ Toggle =====
+    document.querySelectorAll('.faq-q').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const item = btn.parentElement;
+        const isOpen = item.classList.contains('open');
+        document.querySelectorAll('.faq-item.open').forEach(i => i.classList.remove('open'));
+        if (!isOpen) {
+          item.classList.add('open');
+          const answer = item.querySelector('.faq-a');
+          answer.style.maxHeight = answer.scrollHeight + 'px';
+          setTimeout(() => answer.style.maxHeight = '200px', 10);
+        }
+      });
+    });
+
+    // ===== Smooth Scroll =====
+    document.querySelectorAll('a[href^="#"]').forEach(a => {
+      a.addEventListener('click', function(e) {
+        const id = this.getAttribute('href');
+        if (id === '#') return;
+        const el = document.querySelector(id);
+        if (el) { e.preventDefault(); window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 70, behavior: 'smooth' }); }
+      });
+    });
+
+    // ===== Load Registration Count =====
+    async function loadQuotas() {
+      try {
+        const res = await client.db.from(TABLE).list();
+        if (res.success && Array.isArray(res.data)) {
+          const counts = {};
+          res.data.forEach(r => { const p = r.position; if (p) counts[p] = (counts[p] || 0) + 1; });
+          positions.forEach((p, i) => {
+            const el = document.getElementById(`quota_${i}`);
+            if (el) el.textContent = counts[p.title] || 0;
+          });
+          document.getElementById('statVolunteers').textContent = res.data.length;
+        }
+      } catch (e) { /* silent fail on load */ }
+    }
+    loadQuotas();
+
+    // ===== Form Submit =====
+    document.getElementById('applyForm').addEventListener('submit', async function(e) {
+      e.preventDefault();
+      const name = document.getElementById('name').value.trim();
+      const phone = document.getElementById('phone').value.trim();
+      const gender = document.getElementById('gender').value;
+      const position = document.getElementById('position').value;
+      const availableTime = document.getElementById('availableTime').value;
+      const remark = document.getElementById('remark').value.trim();
+
+      if (!name) { showToast('请输入姓名', 'warning'); return; }
+      if (!/^1\d{10}$/.test(phone)) { showToast('请输入正确的手机号', 'warning'); return; }
+      if (!position) { showToast('请选择意向岗位', 'warning'); return; }
+      if (!availableTime) { showToast('请选择可服务时间', 'warning'); return; }
+
+      const btn = document.getElementById('submitBtn');
+      btn.disabled = true;
+      btn.textContent = '⏳ 提交中...';
+
+      try {
+        const res = await client.db.from(TABLE).insert().values({
+          name: name,
+          phone: phone,
+          gender: gender || '',
+          position: position,
+          available_time: availableTime,
+          remark: remark || ''
+        });
+        if (res.success) {
+          showToast(`🎉 ${name}，报名成功！我们会尽快联系你`);
+          document.getElementById('applyForm').reset();
+          posSelect.value = '';
+          loadQuotas();
+        } else {
+          showToast('提交失败，请稍后重试', 'error');
+        }
+      } catch (err) {
+        showToast('网络异常，请检查后重试', 'error');
+        console.error(err);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '❤️ 提交报名';
+      }
+    });
+
+    // ===== Admin Panel =====
+    function openAdmin() {
+      document.getElementById('adminPanel').classList.remove('hidden');
+      loadAdminData();
+    }
+    function closeAdmin() {
+      document.getElementById('adminPanel').classList.add('hidden');
+    }
+    async function loadAdminData() {
+      const loading = document.getElementById('adminLoading');
+      const wrap = document.getElementById('adminTableWrap');
+      const body = document.getElementById('adminBody');
+      const count = document.getElementById('adminCount');
+      loading.classList.remove('hidden');
+      wrap.classList.add('hidden');
+      body.innerHTML = '';
+
+      try {
+        const res = await client.db.from(TABLE).list();
+        if (res.success && Array.isArray(res.data)) {
+          count.textContent = res.data.length;
+          if (res.data.length === 0) {
+            loading.textContent = '暂无报名记录';
+            return;
+          }
+          loading.classList.add('hidden');
+          wrap.classList.remove('hidden');
+          res.data.forEach(r => {
+            const tr = document.createElement('tr');
+            tr.className = 'hover:bg-gray-50';
+            const created = r.created_at ? r.created_at.replace('T', ' ').substring(0, 19) : '-';
+            tr.innerHTML = `
+              <td class="py-3 px-4 font-medium text-gray-800 whitespace-nowrap">${escHtml(r.name || '-')}</td>
+              <td class="py-3 px-4 text-gray-600 whitespace-nowrap">${escHtml(r.phone || '-')}</td>
+              <td class="py-3 px-4 text-gray-600">${escHtml(r.gender || '-')}</td>
+              <td class="py-3 px-4 text-gray-600 whitespace-nowrap">${escHtml(r.position || '-')}</td>
+              <td class="py-3 px-4 text-gray-600 whitespace-nowrap">${escHtml(r.available_time || '-')}</td>
+              <td class="py-3 px-4 text-gray-500 max-w-[200px] truncate" title="${escHtml(r.remark || '')}">${escHtml(r.remark || '-')}</td>
+              <td class="py-3 px-4 text-gray-500 text-xs whitespace-nowrap">${created}</td>
+            `;
+            body.appendChild(tr);
+          });
+        } else {
+          loading.textContent = '加载失败，请重试';
+        }
+      } catch (err) {
+        loading.textContent = '网络异常，请重试';
+        console.error(err);
+      }
+    }
+    function escHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = str || '';
+      return div.innerHTML;
+    }
+    function exportCSV() {
+      const table = document.getElementById('adminBody');
+      const rows = table.querySelectorAll('tr');
+      if (!rows.length) { showToast('没有数据可导出', 'warning'); return; }
+      let csv = '\uFEFF姓名,手机,性别,意向岗位,可服务时间,备注,报名时间\n';
+      rows.forEach(row => {
+        const cells = row.querySelectorAll('td');
+        const vals = Array.from(cells).map(c => `"${c.textContent.replace(/"/g, '""')}"`);
+        csv += vals.join(',') + '\n';
+      });
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = '志愿者报名记录.csv';
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('✅ CSV 已下载');
+    }
+  </script>
+</body>
+</html>
